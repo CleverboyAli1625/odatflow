@@ -1,0 +1,91 @@
+name: CI/CD — Test, Build & Deploy to Render
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: odatflow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: CI (Lint, Test, Build, Docker)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - name: Install backend & frontend dependencies
+        run: npm ci
+
+      - name: Typecheck backend & frontend
+        run: npm run lint
+
+      - name: Run unit & API integration tests
+        run: npm test
+
+      - name: Build frontend & backend
+        run: npm run build
+
+      - name: Install mobile dependencies & typecheck
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Verify Docker image builds
+        run: docker build -t odatflow:ci .
+
+  deploy:
+    name: CD (Deploy to Render)
+    needs: ci
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL secret topilmadi. GitHub Settings -> Secrets -> Actions bo'limiga Render Deploy Hook URL ni qo'shing."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo ""
+          echo "Render deploy muvaffaqiyatli ishga tushirildi."
+
+      - name: Verify Render health endpoint (optional)
+        env:
+          RENDER_APP_URL: ${{ secrets.RENDER_APP_URL }}
+        run: |
+          if [ -z "$RENDER_APP_URL" ]; then
+            echo "RENDER_APP_URL secret ko'rsatilmagan, health tekshiruvi o'tkazib yuborildi."
+            exit 0
+          fi
+          CLEAN_URL="${RENDER_APP_URL%/}"
+          echo "Tekshirilmoqda: $CLEAN_URL/api/health"
+          sleep 15
+          for i in $(seq 1 24); do
+            if curl -fsS "$CLEAN_URL/api/health" | grep -q '"ok":true'; then
+              echo "Server sog'lom va ishlayapti!"
+              exit 0
+            fi
+            echo "Kutilmoqda ($i/24)..."
+            sleep 10
+          done
+          echo "::warning::Render build hali yakunlanmagan bo'lishi mumkin — Render Dashboard dan holatni tekshiring."

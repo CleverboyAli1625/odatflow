@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "OdatFlow",
+    "slug": "odatflow-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "odatflow",
+    "userInterfaceStyle": "light",
+    "updates": {
+      "enabled": false
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uz.odatflow.mobile"
+    },
+    "android": {
+      "package": "uz.odatflow.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#10B981"
+      }
+    },
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 37,
+            "targetSdkVersion": 37,
+            "buildToolsVersion": "37.0.0",
+            "ndkVersion": "27.1.12297006"
+          }
+        }
+      ]
+    ]
+  }
+}

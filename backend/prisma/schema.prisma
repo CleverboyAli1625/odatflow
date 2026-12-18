@@ -1,0 +1,100 @@
+// Asosiy Habit va CheckIn CRUD amallari shu SQLite bazasiga Prisma Client orqali murojaat qiladi.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                Int            @id @default(autoincrement())
+  name              String
+  email             String         @unique
+  passwordHash      String         @map("password_hash")
+  role              String         @default("student")
+  dailyReminderTime String         @default("09:00") @map("daily_reminder_time")
+  remindersEnabled  Int            @default(1) @map("reminders_enabled")
+  createdAt         String         @map("created_at")
+
+  habits            Habit[]
+  checkIns          CheckIn[]
+  reminders         Reminder[]
+  refreshTokens     RefreshToken[]
+
+  @@map("users")
+}
+
+// Habit — foydalanuvchi kuzatadigan odat; CheckIn yozuvlari bilan birga streak manbai.
+model Habit {
+  id            Int        @id @default(autoincrement())
+  userId        Int        @map("user_id")
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  color         String     @default("#4CAF50")
+  category      String     @default("Salomatlik")
+  frequency     String     @default("daily")
+  targetPerWeek Int        @default(7) @map("target_per_week")
+  reminderTime  String     @default("08:00") @map("reminder_time")
+  archived      Int        @default(0)
+  createdAt     String     @map("created_at")
+
+  checkIns      CheckIn[]
+  reminders     Reminder[]
+
+  @@index([userId, archived], map: "idx_habits_user_archived")
+  @@map("habits")
+}
+
+// CheckIn — odatning bir kundagi bajarilish belgisi. Bir odatga bir sana uchun bitta yozuv ruxsat.
+model CheckIn {
+  id        Int      @id @default(autoincrement())
+  habitId   Int      @map("habit_id")
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId    Int      @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String   // "YYYY-MM-DD" formatida sana (Asia/Tashkent)
+  status    String   @default("completed")
+  note      String?
+  mood      Int?
+  createdAt String   @map("created_at")
+
+  @@unique([habitId, date])
+  @@index([userId, date], map: "idx_check_ins_user_date")
+  @@map("check_ins")
+}
+
+// Kunlik eslatmalar modeli
+model Reminder {
+  id            Int     @id @default(autoincrement())
+  userId        Int     @map("user_id")
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habitId       Int?    @map("habit_id")
+  habit         Habit?  @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  title         String
+  message       String
+  scheduledTime String  @map("scheduled_time")
+  date          String  // "YYYY-MM-DD" formatida sana
+  isRead        Int     @default(0) @map("is_read")
+  channel       String  @default("in_app")
+  createdAt     String  @map("created_at")
+
+  @@index([userId, date, isRead], map: "idx_reminders_user_date_read")
+  @@map("reminders")
+}
+
+// Refresh tokenlar (SHA-256 xesh ko'rinishida saqlanadi)
+model RefreshToken {
+  id             Int     @id @default(autoincrement())
+  userId         Int     @map("user_id")
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash      String  @unique @map("token_hash")
+  expiresAt      String  @map("expires_at")
+  revoked        Int     @default(0)
+  replacedByHash String? @map("replaced_by_hash")
+  createdAt      String  @map("created_at")
+
+  @@map("refresh_tokens")
+}
